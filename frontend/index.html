@@ -18,6 +18,7 @@
       <button id="tab-btn-campaigns" class="tab-btn" data-tab="campaigns" type="button" role="tab">Campaigns</button>
       <button id="tab-btn-audit" class="tab-btn" data-tab="audit" type="button" role="tab">Judge audit</button>
       <button id="tab-btn-problems" class="tab-btn" data-tab="problems" type="button" role="tab">Problems</button>
+      <button id="tab-btn-sim" class="tab-btn" data-tab="sim" type="button" role="tab">Simulator <span id="sim-badge" class="tab-badge" hidden></span></button>
     </nav>
     <div class="top-tools">
       <button id="job-pill" class="pill live" type="button" hidden title="Open the Queue tab"><span class="dot"></span><span id="job-pill-text">running</span></button>
@@ -634,6 +635,10 @@
     </details>
   </div>
 
+  <div id="tab-sim" class="tab-panel" hidden>
+    <div id="sim-root"></div>
+  </div>
+
   <div id="tab-problems" class="tab-panel" hidden>
     <section class="card">
       <h2>Problem cards</h2>
@@ -793,5 +798,6 @@
 <script src="/tasks.js"></script>
 <script src="/audit.js"></script>
   <script src="/dashboard.js"></script>
+<script src="/sim.js"></script>
 </body>
 </html>

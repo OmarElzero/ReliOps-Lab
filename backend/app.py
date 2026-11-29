@@ -41,6 +41,7 @@ import dashboard
 import publish
 import store
 import screening
+import simulator
 import tasks as tasks_mod
 
 app = FastAPI(title="ReliOps Lab")
@@ -119,6 +120,11 @@ def audit_js():
 @app.get("/dashboard.js")
 def dashboard_js():
     return _static("dashboard.js")
+
+
+@app.get("/sim.js")
+def sim_js():
+    return _static("sim.js")
 
 
 @app.get("/style.css")
@@ -838,6 +844,70 @@ def delete_queue(queue_id: str, x_delete_password: Optional[str] = Header(defaul
 
 
 # ---- Screening report ---------------------------------------------------------------
+class SimStartIn(BaseModel):
+    name: str = ""
+    agent_dir: str = ""
+    arms: list[dict] = []
+    problems: list[str] = []
+    repeats: int = 5
+    slots: int = 4
+    model: str = "gemini/gemini-3.5-flash-lite"
+    created_by: str = ""
+
+
+@app.get("/api/sim/status")
+def sim_status():
+    """Simulator page: whether this machine can run replay batches, the agent folders and their switches, the problems
+    with snapshots, presets, and the batch running now (simulator.py)."""
+    info = simulator.readiness()
+    info["running"] = simulator.running()
+    return info
+
+
+@app.post("/api/sim/estimate")
+def sim_estimate(body: SimStartIn):
+    return simulator.estimate(len(body.problems), len(body.arms), body.repeats, body.slots)
+
+
+@app.post("/api/sim/start")
+def sim_start(body: SimStartIn):
+    spec, err = simulator.validate(body.model_dump() if hasattr(body, "model_dump") else body.dict())
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    job_id, err = simulator.start(spec)
+    if err:
+        return JSONResponse({"error": err}, status_code=409)
+    return {"ok": True, "id": job_id, "estimate": simulator.estimate(len(spec["problems"]), len(spec["arms"]), spec["repeats"], spec["slots"])}
+
+
+@app.get("/api/sim/jobs")
+def sim_jobs():
+    return {"jobs": simulator.list_jobs(), "running": simulator.running()}
+
+
+@app.get("/api/sim/job/{job_id}")
+def sim_job(job_id: str, base: str = "", format: str = "json"):
+    """One batch: its spec, progress, the statistics (simstats.py) and the last log lines. format=csv or md downloads them."""
+    out = simulator.job(job_id, base or None)
+    if not out:
+        return JSONResponse({"error": "No such batch."}, status_code=404)
+    if format == "csv":
+        return PlainTextResponse(simulator.simstats.cells_csv(out["report"]), media_type="text/csv; charset=utf-8",
+                                 headers={"Content-Disposition": f"attachment; filename=sim_{job_id}.csv"})
+    if format == "md":
+        return PlainTextResponse(simulator.simstats.to_markdown(out["report"], f"Simulator screening: {out['spec'].get('name', job_id)}"),
+                                 media_type="text/markdown; charset=utf-8", headers={"Content-Disposition": f"attachment; filename=sim_{job_id}.md"})
+    return out
+
+
+@app.post("/api/sim/job/{job_id}/stop")
+def sim_stop(job_id: str, now: bool = False):
+    err = simulator.stop(job_id, now)
+    if err:
+        return JSONResponse({"error": err}, status_code=404)
+    return {"ok": True}
+
+
 @app.get("/api/screening")
 def screening_report(experiment: str = "", queue_id: str = "", base: str = screening.DEFAULT_BASE,
                      all_label: str = Query(screening.DEFAULT_ALL, alias="all"), metric: str = "e2e_pass", exclude_commits: str = "", include_null: bool = False, format: str = "json"):

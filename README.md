@@ -100,6 +100,23 @@ yourself; Setup does it. The one thing to know because of this: **this project's
   `.env` has credentials in it; the status pill at the top reflects `.env` automatically, no
   "Connect" step.
 
+### Simulator (screening, not results)
+
+The **Simulator** tab runs the agent's diagnosis stage against recorded cluster snapshots (ReliOps `sim/sim_batch.py`,
+replay mode) instead of a live cluster: pick an agent folder, two to six versions (switch sets; the first is the base),
+problems and runs per version, and start. Every diagnosis is judged with SREGym's judge as it ends. The page shows, per
+version, the diagnosis pass rate with a 95% interval, how often the runs read the fault line ("saw the evidence") and the
+reads the replay could not answer; per comparison, the mean difference over problems with a bootstrap interval, a forest
+plot of each problem's difference (Newcombe interval, Fisher exact p) and a plain verdict; a heatmap of problems by
+versions whose rows open the diagnoses. Reports download as Markdown or CSV.
+
+It answers "did this change make the model see the evidence and name the fault", fast and cheap. It does not measure
+fixes and can miss a difference: the cluster decides. Its data is kept apart from the real runs
+(`reliops-lab-workdir/lab-simulator/`), never synced and never shown in Results. It runs on the machine that holds the
+snapshots (the cloud machine); set `RELIOPS_SIM_REPO`, `RELIOPS_SIM_PYTHON`, `RELIOPS_SIM_SNAPSHOTS` and
+`RELIOPS_SIM_CASSETTE` in the Lab's `.env` if they are not in the default places (`simulator.py` lists the defaults).
+One batch at a time.
+
 ## Requirements
 
 - Python 3.10+, Docker running, `kubectl`/`helm`/`uv` (the GUI's Setup button installs `kind` for
