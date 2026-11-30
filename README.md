@@ -117,6 +117,18 @@ snapshots (the cloud machine); set `RELIOPS_SIM_REPO`, `RELIOPS_SIM_PYTHON`, `RE
 `RELIOPS_SIM_CASSETTE` in the Lab's `.env` if they are not in the default places (`simulator.py` lists the defaults).
 One batch at a time.
 
+### Analysis (versions side by side, failure patterns, outside analyses)
+
+The **Analysis** tab opens one experiment (cluster runs) or one simulator batch and shows: the rates per version side by
+side with 95% intervals; every run in one general failure category computed from what was recorded (passed, right cause
+but not fixed, fixed without naming the cause, saw the evidence but named the wrong cause, did not see the evidence, wrong
+cause with seeing not measured, did not submit, not counted); a raw-data export as one Markdown file for Claude, Gemini or
+a person, ending in a fixed request and a small JSON block; and their replies imported back (pasted or loaded as `.md`),
+saved with the experiment or batch, rendered on the page, charted against the Lab's own counts when they carry the JSON
+block, readable two at a time side by side, and searchable across every target. Imported analyses are opinions about the
+data and are shown as such; a simulator batch stays an indicator. They are stored like the other Lab records
+(`results/gui_analyses.jsonl`, mirrored to Firestore when connected).
+
 ## Requirements
 
 - Python 3.10+, Docker running, `kubectl`/`helm`/`uv` (the GUI's Setup button installs `kind` for

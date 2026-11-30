@@ -42,6 +42,7 @@ import publish
 import store
 import screening
 import simulator
+import analysis
 import tasks as tasks_mod
 
 app = FastAPI(title="ReliOps Lab")
@@ -125,6 +126,11 @@ def dashboard_js():
 @app.get("/sim.js")
 def sim_js():
     return _static("sim.js")
+
+
+@app.get("/analysis.js")
+def analysis_js():
+    return _static("analysis.js")
 
 
 @app.get("/style.css")
@@ -906,6 +912,95 @@ def sim_stop(job_id: str, now: bool = False):
     if err:
         return JSONResponse({"error": err}, status_code=404)
     return {"ok": True}
+
+
+# ---- Analysis tab: versions side by side, failure patterns, raw export, imported analyses (analysis.py) ----
+def _analysis_target(kind: str, target_id: str):
+    if kind == "sim":
+        job = simulator.job(target_id)
+        if not job:
+            return None
+        d = simulator._job_dir(target_id)
+        return analysis.from_sim(job, simulator.judged_rows(d))
+    if kind == "experiment":
+        _, runs = _collect_runs(100000)
+        t = analysis.from_experiment(target_id, runs)
+        return t if t["runs"] else None
+    return None
+
+
+@app.get("/api/analysis/targets")
+def analysis_targets():
+    """Everything the Analysis tab can open: experiments (cluster runs) and simulator batches, with how many analyses each has."""
+    _, runs = _collect_runs(100000)
+    counts: dict = {}
+    for r in analysis.visible(store.read("analyses")):
+        counts[(r.get("kind"), r.get("target_id"))] = counts.get((r.get("kind"), r.get("target_id")), 0) + 1
+    exps = [{"kind": "experiment", "id": e.get("name"), "title": e.get("name"), "runs": e.get("runs"), "last": e.get("last"),
+             "analyses": counts.get(("experiment", e.get("name")), 0)} for e in export.experiment_names(runs) if e.get("name")]
+    sims = [{"kind": "sim", "id": j["id"], "title": j.get("name") or j["id"], "runs": j.get("judged"), "last": j.get("updated") or j.get("created"),
+             "state": j.get("state"), "analyses": counts.get(("sim", j["id"]), 0)} for j in simulator.list_jobs()]
+    return {"experiments": exps, "sims": sims, "categories": analysis.CATEGORIES, "sources": analysis.SOURCES}
+
+
+@app.get("/api/analysis/target")
+def analysis_target(kind: str, id: str):
+    t = _analysis_target(kind, id)
+    if not t:
+        return JSONResponse({"error": "No runs for this target."}, status_code=404)
+    b = analysis.builtin(t)
+    mine = analysis.for_target(store.read("analyses"), kind, id)
+    runs = [{k: x.get(k) for k in ("run_id", "problem", "arm", "category", "diag", "mit", "saw", "end")}
+            | {"diagnosis": (x.get("diagnosis") or "")[:400]} for x in t["runs"]]
+    return {"kind": kind, "id": id, "title": t["title"], "arms": t["arms"], "problems": t["problems"], "builtin": b, "runs": runs,
+            "analyses": mine, "compare": analysis.compare_counts(b, mine)}
+
+
+@app.get("/api/analysis/raw.md")
+def analysis_raw(kind: str, id: str, detail: str = "full"):
+    """The raw-data export for an outside analyst (Claude, Gemini, a person): one Markdown file."""
+    t = _analysis_target(kind, id)
+    if not t:
+        return JSONResponse({"error": "No runs for this target."}, status_code=404)
+    name = export._slug(f"{kind}_{id}", 70)
+    return PlainTextResponse(analysis.raw_markdown(t, "compact" if detail == "compact" else "full"), media_type="text/markdown; charset=utf-8",
+                             headers={"Content-Disposition": f"attachment; filename=reliops_raw_{name}.md"})
+
+
+class AnalysisIn(BaseModel):
+    kind: str
+    target_id: str
+    source: str = "Other"
+    model: str = ""
+    author: str = ""
+    name: str = ""
+    markdown: str = ""
+
+
+@app.post("/api/analysis/import")
+def analysis_import(body: AnalysisIn):
+    t = _analysis_target(body.kind, body.target_id)
+    if not t:
+        return JSONResponse({"error": "No runs for this target."}, status_code=404)
+    rec, err = analysis.make_record(body.kind, body.target_id, t["title"], body.source, body.model, body.author, body.name, body.markdown)
+    if err:
+        return JSONResponse({"error": err}, status_code=400)
+    store.append("analyses", rec)
+    return {"ok": True, "analysis_id": rec["analysis_id"], "parsed": rec["parsed"]}
+
+
+@app.post("/api/analysis/{analysis_id}/delete")
+def analysis_delete(analysis_id: str, who: str = ""):
+    rec = next((r for r in store.read("analyses") if r.get("analysis_id") == analysis_id), None)
+    if not rec or rec.get("deleted"):
+        return JSONResponse({"error": "No such analysis."}, status_code=404)
+    store.append("analyses", {**rec, "deleted": True, "deleted_by": who[:60]})
+    return {"ok": True}
+
+
+@app.get("/api/analysis/search")
+def analysis_search(q: str = ""):
+    return {"q": q, "hits": analysis.search(store.read("analyses"), q)}
 
 
 @app.get("/api/screening")

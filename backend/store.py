@@ -31,6 +31,7 @@ KINDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "audit_labels": ("gui_audit_labels.jsonl", ("audit_id", "item_id", "labeler")),   # one labeler's answers on one item
     "audit_finish": ("gui_audit_finish.jsonl", ("audit_id", "labeler")),   # a labeler pressed "finish": their answers are locked and the judge's verdicts are shown
     "share_resets": ("gui_share_resets.jsonl", ("experiment", "share")),   # "Restart my share": runs of the share before `at` are ignored
+    "analyses": ("gui_analyses.jsonl", ("analysis_id",)),      # outside analyses of an experiment or a simulator batch (analysis.py)
 }
 
 
