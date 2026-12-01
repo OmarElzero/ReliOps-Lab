@@ -34,7 +34,13 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } },
   };
   const me = () => ((document.getElementById("run-by") || {}).value || "").trim();
-  const shortP = (p) => p.replace(/_(hotel_reservation|social_network)$/, "").replace(/_/g, " ");
+  // problem id without its app suffix; the app is kept when two problems would otherwise get the same name
+  const APP_RE = /_(hotel_reservation|social_network)$/;
+  const shortP = (p) => {
+    const bare = p.replace(APP_RE, ""), app = (p.match(APP_RE) || [])[1];
+    const twin = app && ((status && status.problems) || []).some((q) => q.id !== p && q.id.replace(APP_RE, "") === bare);
+    return bare.replace(/_/g, " ") + (twin ? (app === "hotel_reservation" ? " (hotel)" : " (social)") : "");
+  };
   async function post(url, body) {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
     let j = {}; try { j = await r.json(); } catch (e) { /* empty */ }
