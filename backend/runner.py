@@ -48,7 +48,28 @@ AGENT_SWITCHES = ("TOKEN_LOG", "EMPTY_SUBMIT_GUARD", "OPTIONAL_ARGS", "BUDGET_AW
                   # agent/react_v8 = reliops_v8 only (ReliOps plan 32)
                   "ADMISSION_DIFF", "ADMISSION_DRYRUN", "EFFECTS_SWEEP", "SWEEP", "SWEEP_UNRANKED", "OBS_CUT",
                   # agent/react_v9 = reliops_v9 only (ReliOps plan 33)
-                  "FINISH_GUARD", "FORMAT_REPAIR")
+                  "FINISH_GUARD", "FORMAT_REPAIR",
+                  # agent/react_v10 = reliops_v10 and the package reliops_agent = reliops_v13 (ReliOps plan 36)
+                  "WRITE_TRUTH", "CMD_REPAIR", "QUOTA_NUDGE",
+                  # the package reliops_agent = reliops_v13 only (ReliOps plan 40 stage 2); reliops_v13 reads the settings
+                  # REACT_V1_ROUTER_MODE, REACT_V1_FORCED_MODE, REACT_V1_ASK_MAX, REACT_V1_CAPABILITY_MAX and REACT_V1_FORCED_MAX from the .env
+                  "ROUTER", "ASK_EVIDENCE", "ASK_CAPABILITY", "FORCED_QUESTIONS",
+                  # the package reliops_agent = reliops_v13 only (ReliOps plan 42); reliops_v13 also reads REACT_V1_ROUTER_RULES
+                  # (r1 or r2) and REACT_V1_FINAL_MODEL_ID from the .env
+                  "CHAOS_RESOURCE_CHECK", "OWNER_CHAIN", "TELEMETRY_HEALTH", "LAYER_ATTRIBUTE", "NETWORK_PATH", "CP_HEALTH",
+                  "RESIDUAL_SWEEP", "FINAL_MODEL_R2", "EVENTS_NEWEST",
+                  # the package reliops_agent = reliops_v13 only (ReliOps plan 42 tier 2, manifest v15); each reads REACT_V1_<SWITCH>_MODE
+                  # (advise, the default, or gate) from the .env; FRESH_CHILD_PROOF also reads REACT_V1_FRESH_CHILD_ACTIONS (read or recreate)
+                  "STOP_RULE", "PER_FAULT_VERIFY", "MULTI_CAUSE_LEDGER", "CAUSE_OBJECT_FIX", "FRESH_CHILD_PROOF", "WRITE_GUARD",
+                  "ESCALATE_PACKET",
+                  # the package reliops_agent = reliops_v13 only (ReliOps plan 43, manifest v16): three read-only evidence blocks, no setting
+                  "CHANGE_TIMELINE", "BATCH_SCHEDULE_AUDIT", "SECRET_FRESHNESS",
+                  # the package reliops_agent = reliops_v13 only (ReliOps plan 43 part b, manifest v17): fix proofs, checks and the restart.
+                  # Seven read REACT_V1_<SWITCH>_MODE (advise, the default, or gate) from the .env: REVERT_WATCH, PATH_VERIFY,
+                  # GENERATION_PROOF, ADDON_NODE_PROOF, NO_FAULT_GUARD, DECOY_REJECT, RESTART_COMPARE; CAUSAL_ORDER and CLAIM_CHECK_WIRE have no
+                  # mode. RESTART_COMPARE also reads REACT_V1_RESTART_MAX, _MIN_ACTIONS, _MIN_S and _BUNDLE_MAX; REACT_V1_ROUTER_RULES may be r3
+                  "REVERT_WATCH", "PATH_VERIFY", "GENERATION_PROOF", "ADDON_NODE_PROOF", "CAUSAL_ORDER", "NO_FAULT_GUARD", "DECOY_REJECT",
+                  "RESTART_COMPARE", "CLAIM_CHECK_WIRE")
 AGENT_SWITCH_HELP = {
     "TOKEN_LOG": "F12: write token totals and cost into the transcript (logging only)",
     "EMPTY_SUBMIT_GUARD": "G0: send an empty diagnosis back (twice at most)",
@@ -99,11 +120,46 @@ AGENT_SWITCH_HELP = {
     "SWEEP_UNRANKED": "C-056 (reliops_v8, needs SWEEP): the same sweep, fired categories listed alphabetically without scores (control)",
     "FINISH_GUARD": "C-058 (reliops_v9): one notice near the action or time limit; after the limit no driver check holds a submit back, and the driver submits for the model if it still does not",
     "FORMAT_REPAIR": "C-059 (reliops_v9): near-miss replies read as the action, error messages name the broken rule, failed replies dropped from what the model sees",
+    "WRITE_TRUTH": "C-060 (reliops_v10, reliops_v13): only a state-changing request that ran and was not refused counts as a write",
+    "CMD_REPAIR": "C-061 (reliops_v10, reliops_v13): a missing kubectl prefix is added, ; and && split only between reads, refused commands do not use up the action budget",
+    "QUOTA_NUDGE": "C-062 (reliops_v10, reliops_v13): after an accepted quota or limit write, a dry run of each short Deployment's pod, then a rollout restart",
+    "ROUTER": "C-067 (reliops_v13): the code router loads read-only blocks from eight signals in the stage-start snapshot; mode from REACT_V1_ROUTER_MODE (code, adaptive, oracle, random, union)",
+    "ASK_EVIDENCE": "C-068 (reliops_v13): the model can ask for a topic read, answered by the driver as OK, EMPTY or UNREADABLE (at most 3 per stage)",
+    "ASK_CAPABILITY": "C-069 (reliops_v13): the model can ask for a read-only block by name; granted from the late-load list only (at most 2 per stage)",
+    "FORCED_QUESTIONS": "C-070 (reliops_v13): a closed-choice question by class before a diagnosis is accepted; REACT_V1_FORCED_MODE is advise (default) or gate",
+    "CHAOS_RESOURCE_CHECK": "C-071 (reliops_v13): a read-only block listing chaos experiments that target the namespace (Chaos Mesh, LitmusChaos)",
+    "OWNER_CHAIN": "C-072 (reliops_v13): a read-only block with each workload's owner, release-tool marks, spec managers and the Argo CD or Flux objects that reconcile it",
+    "TELEMETRY_HEALTH": "C-073 (reliops_v13): a read-only block on metrics samples per pod (missing, stale, CONTRADICTED) and the monitors that scrape the namespace",
+    "LAYER_ATTRIBUTE": "C-074 (reliops_v13): a read-only block naming the layer the evidence points to (chaos, control plane, node, add-on, cloud, namespace)",
+    "NETWORK_PATH": "C-075 (reliops_v13): a read-only block joining each Service to its pods, endpoints, ports and NetworkPolicies; no traffic sent",
+    "CP_HEALTH": "C-076 (reliops_v13): a read-only block with /readyz and /livez checks, node conditions and node lease age",
+    "RESIDUAL_SWEEP": "C-077 (reliops_v13): records what is still abnormal at each mitigation submit; shows nothing to the model",
+    "FINAL_MODEL_R2": "C-078 (reliops_v13, harness fix): FINAL_MODEL with its model id from REACT_V1_FINAL_MODEL_ID; not with FINAL_MODEL",
+    "EVENTS_NEWEST": "C-079 (reliops_v13, harness fix): the typed get_events reply is shown newest first",
+    "STOP_RULE": "C-081 (reliops_v13, tier 2): at a mitigation submit, lists what is still abnormal that was abnormal at the start and what is new; REACT_V1_STOP_RULE_MODE is advise (default) or gate (held once)",
+    "PER_FAULT_VERIFY": "C-082 (reliops_v13, tier 2): one verdict per cause the diagnosis names, at the mitigation submit; REACT_V1_PER_FAULT_VERIFY_MODE advise (default) or gate",
+    "MULTI_CAUSE_LEDGER": "C-083 (reliops_v13, tier 2): with abnormal objects in two or more workloads, one question asks for a ledger of causes before the diagnosis is accepted; REACT_V1_MULTI_CAUSE_LEDGER_MODE advise (default) or gate",
+    "CAUSE_OBJECT_FIX": "C-084 (reliops_v13, tier 2): when a quota or policy object is named as the cause, a first change elsewhere gets a note (gate: one hold); an admission dry run follows a change to it; REACT_V1_CAUSE_OBJECT_FIX_MODE",
+    "FRESH_CHILD_PROOF": "C-085 (reliops_v13, tier 2): proves a fix by an object created after it and an admission dry run; REACT_V1_FRESH_CHILD_PROOF_MODE advise (default) or gate; REACT_V1_FRESH_CHILD_ACTIONS read (default) or recreate (deletes one pod)",
+    "WRITE_GUARD": "C-086 (reliops_v13, tier 2): a note (gate: a refusal, twice per owner) before a change an Argo CD, Flux or operator owner will put back; REACT_V1_WRITE_GUARD_MODE advise (default) or gate",
+    "ESCALATE_PACKET": "C-087 (reliops_v13, tier 2): when the control plane, an add-on or the cloud is the layer, shows an escalation packet (gate: writes refused, the packet is submitted); REACT_V1_ESCALATE_PACKET_MODE",
+    "CHANGE_TIMELINE": "C-088 (reliops_v13, plan 43): shows the newest creations and ConfigMap and Secret writes of the namespace in time order with the first abnormal time; read-only",
+    "BATCH_SCHEDULE_AUDIT": "C-089 (reliops_v13, plan 43): flags suspended or never-scheduled CronJobs, failed or overdue Jobs, held StatefulSet rollouts and PodDisruptionBudgets that allow nothing; read-only",
+    "SECRET_FRESHNESS": "C-090 (reliops_v13, plan 43): pods that read a ConfigMap or Secret before its last write (env consumers stale, volumes refresh in place); metadata only, no value; read-only",
+    "REVERT_WATCH": "C-091 (reliops_v13, plan 43): reads a changed object before, after and again after one settle wait, and names a field an owner put back (field paths only, no value); REACT_V1_REVERT_WATCH_MODE advise (default) or gate (held once)",
+    "PATH_VERIFY": "C-092 (reliops_v13, plan 43): after a change tied to a Service, reads the hop (selector, ready endpoints, targetPort against pod ports); no traffic; REACT_V1_PATH_VERIFY_MODE advise (default) or gate",
+    "GENERATION_PROOF": "C-093 (reliops_v13, plan 43): for a changed workload or custom resource, observedGeneration equals generation and the object is Ready; REACT_V1_GENERATION_PROOF_MODE advise (default) or gate",
+    "ADDON_NODE_PROOF": "C-094 (reliops_v13, plan 43): kube-system DaemonSets and Deployments and nodes the diagnosis names, read twice one settle wait apart; REACT_V1_ADDON_NODE_PROOF_MODE advise (default) or gate",
+    "CAUSAL_ORDER": "C-095 (reliops_v13, plan 43): orders the abnormal workloads by the time each turned abnormal and shows the earliest beside the diagnosis; advise only, never holds a submit",
+    "NO_FAULT_GUARD": "C-096 (reliops_v13, plan 43): on a namespace with nothing abnormal and every signal clean, the first change is held once; REACT_V1_NO_FAULT_GUARD_MODE advise (default: a note) or gate",
+    "DECOY_REJECT": "C-097 (reliops_v13, plan 43): the first change to a workload abnormal at the start and not named in the diagnosis is held once; REACT_V1_DECOY_REJECT_MODE advise (default: a note) or gate",
+    "RESTART_COMPARE": "C-098 (reliops_v13, plan 43): when the diagnosis names an unread object, the diagnosis stage restarts once with the router's union bundle and the two diagnoses are compared; REACT_V1_RESTART_COMPARE_MODE advise (default) or gate; caps REACT_V1_RESTART_MAX, _MIN_ACTIONS, _MIN_S, _BUNDLE_MAX",
+    "CLAIM_CHECK_WIRE": "C-099 (reliops_v13, plan 43): hands the diagnosis' claims to the claim checker of plan 41 when one is registered and records its verdict; without one it records the claims only",
     "OBS_CUT": "C-057 (reliops_v8): observations over 8,000 characters keep their first 6,000 and last 2,000 with a marker",
 }
 SWITCH_AGENT = "reliops_v2"                       # the default agent with switches (UI)
-SWITCH_AGENTS = ("reliops_v2", "reliops_v3", "reliops_v5", "reliops_v6", "reliops_v7", "reliops_v8", "reliops_v9")   # every agent that reads REACT_V1_* switches (v3: ReliOps plan 22; v5: plan 27)
-OUR_AGENTS = ("reliops_v1", "reliops_v2", "reliops_v3", "reliops_v5", "reliops_v6", "reliops_v7", "reliops_v8", "reliops_v9")
+SWITCH_AGENTS = ("reliops_v2", "reliops_v3", "reliops_v5", "reliops_v6", "reliops_v7", "reliops_v8", "reliops_v9", "reliops_v10", "reliops_v13")   # every agent that reads REACT_V1_* switches (v3: ReliOps plan 22; v5: plan 27)
+OUR_AGENTS = ("reliops_v1", "reliops_v2", "reliops_v3", "reliops_v5", "reliops_v6", "reliops_v7", "reliops_v8", "reliops_v9", "reliops_v10", "reliops_v13")
 
 
 def clean_switches(raw) -> list[str]:
@@ -655,8 +711,10 @@ def preflight_warnings(env_vars: dict[str, str], model: str, agent: str, reliops
         out.append(f"[check] GEMINI_API_KEY contains a space, a quote or a '#' (it starts with {gk[:4]}... and has {len(gk)} characters). "
                    f"A key never contains those, so the line in the .env probably carries extra text. Google will reject it.")
     try:
-        pkg = {"reliops_v2": "react_v2", "reliops_v3": "react_v3", "reliops_v5": "react_v3_r5", "reliops_v6": "react_v4", "reliops_v7": "react_v7", "reliops_v8": "react_v8", "reliops_v9": "react_v9"}.get(agent, "react_v1")
+        pkg = {"reliops_v2": "react_v2", "reliops_v3": "react_v3", "reliops_v5": "react_v3_r5", "reliops_v6": "react_v4", "reliops_v7": "react_v7", "reliops_v8": "react_v8", "reliops_v9": "react_v9", "reliops_v10": "react_v10"}.get(agent, "react_v1")
         driver = (reliops or reliops_dir()) / "agent" / pkg / "driver.py"
+        if agent == "reliops_v13":                  # the package lives at the top of the repository, not under agent/ (plan 40)
+            pkg, driver = "reliops_agent", (reliops or reliops_dir()) / "reliops_agent" / "driver.py"
         if agent in OUR_AGENTS and not rebuilding and driver.exists() and shutil.which("docker"):
             r = subprocess.run(["docker", "image", "inspect", "-f", "{{.Created}}", "sregym-agent-base:latest"],
                                capture_output=True, text=True, timeout=10)
@@ -664,7 +722,7 @@ def preflight_warnings(env_vars: dict[str, str], model: str, agent: str, reliops
                 from datetime import datetime
                 created = docker_created(r.stdout)
                 if driver.stat().st_mtime > created.timestamp():
-                    out.append(f"[check] the agent image looks older than agent/{pkg}/driver.py. Run scripts/sync_agent.sh and tick "
+                    out.append(f"[check] the agent image looks older than {"" if pkg == "reliops_agent" else "agent/"}{pkg}/driver.py. Run scripts/sync_agent.sh and tick "
                                "'Force-build the agent image' for the next run, or the old driver code runs.")
     except Exception:  # noqa: BLE001  best effort only
         pass
