@@ -393,6 +393,53 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class KeyProblemSourceTests(unittest.TestCase):
+    """A key is judged only by the model API's own error lines, never by the cluster's text in the same log."""
+
+    # Lines copied from run logs of 3 Dec 2026: telemetry and timings that were read as key problems.
+    CLUSTER_TEXT = (
+        "  'Invalid Credentials'}, {'key': 'exception.type',\n"
+        "credentials (or using an unauthenticated connection\n"
+        "unauthenticated connection string), causing\n"
+        "  'phase.stage:diagnosis.duration_s': 23.429,\n"
+        "TTM: 429.9819104671478\n"
+        '{"t":{"$date":"2026-12-03T10:19:07.429+00:00"},"s":\n'
+        "[key] marked GEMINI_API_KEY_81 (GEMINI_API_KEY_81) dead: Invalid Credential\n")
+    REJECTED = (
+        "[12/03/26 08:00:01] WARNING  llm_backend.get_llm_backend - OpenAI API error occurred: litellm.AuthenticationError:\n"
+        "                             geminiException - {\n"
+        '  "error": {\n'
+        '    "code": 400,\n'
+        '    "message": "API key not valid. Please pass a valid API key.",\n')
+    SPENT = (
+        "litellm.llms.custom_httpx.http_handler.MaskedHTTPStatusError: Client error '429 Too Many Requests' for url "
+        "'https://generativelanguage.googleapis.com/v1alpha/models/gemini-3.5-flash-lite:generateContent'\n")
+
+    def setUp(self):
+        import runner
+        self.r = runner
+
+    def test_cluster_text_is_not_a_key_problem(self):
+        seen = self.r.ModelErrorLines()
+        self.assertEqual([line for line in self.CLUSTER_TEXT.splitlines(True) if seen(line)], [])
+        self.assertEqual(self.r.classify_incomplete(self.CLUSTER_TEXT)[0], "other")
+
+    def test_the_model_apis_errors_are_still_read_with_their_body(self):
+        self.assertEqual(self.r.classify_incomplete(self.CLUSTER_TEXT + self.REJECTED)[0], "key")
+        self.assertEqual(self.r.classify_incomplete(self.SPENT)[0], "key")
+        seen = self.r.ModelErrorLines()
+        body = [line for line in self.REJECTED.splitlines(True) if seen(line)]
+        self.assertEqual(len(body), 5)
+        self.assertEqual(self.r.classify_key_problem(body[-1])["status"], "dead")
+
+    def test_the_error_body_ends_at_the_next_log_record(self):
+        seen = self.r.ModelErrorLines()
+        self.assertTrue(seen("litellm.RateLimitError: litellm.RateLimitError:\n"))
+        self.assertTrue(seen('    "code": 429,\n'))
+        self.assertFalse(seen("[12/03/26 08:00:02] INFO     agent - tool output\n"))
+        self.assertFalse(seen("  'Invalid Credentials'}, {'key': 'exception.type',\n"))
+
+
 class SetupGuardTests(unittest.TestCase):
     """Protections against spending a night on a broken setup (found in the first live queue)."""
 
