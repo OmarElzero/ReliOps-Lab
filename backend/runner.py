@@ -722,7 +722,7 @@ def preflight_warnings(env_vars: dict[str, str], model: str, agent: str, reliops
                 from datetime import datetime
                 created = docker_created(r.stdout)
                 if driver.stat().st_mtime > created.timestamp():
-                    out.append(f"[check] the agent image looks older than {"" if pkg == "reliops_agent" else "agent/"}{pkg}/driver.py. Run scripts/sync_agent.sh and tick "
+                    out.append(f"[check] the agent image looks older than {'' if pkg == 'reliops_agent' else 'agent/'}{pkg}/driver.py. Run scripts/sync_agent.sh and tick "
                                "'Force-build the agent image' for the next run, or the old driver code runs.")
     except Exception:  # noqa: BLE001  best effort only
         pass
