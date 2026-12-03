@@ -402,6 +402,41 @@ def _next_pacific_midnight(now: float) -> float:
         return now + 24 * 3600
 
 
+# A run's log holds the cluster's own text beside the model library's: an application's "Invalid Credentials" trace, a database's
+# "unauthenticated connection" message, a duration of 429.98 s. Only the model library's error lines, and the lines of the error
+# body that follows one, are read for a key problem (3 Dec 2026: 11 working keys of 45 had been marked dead from such text).
+_MODEL_ERR_RE = re.compile(r"litellm\.[\w.]*(?:Error|Exception)|(?:[Gg]emini|[Vv]ertex_?[Aa][Ii]\w*)Exception|openai\.\w*Error"
+                           r"|(?:Client|Server) error '\d{3}[^']*' for url 'https://generativelanguage")
+# the start of the next log record: the error body is over
+_LOG_RECORD_RE = re.compile(r"^\s*(?:\[\d\d/\d\d/\d\d |\[\d\d:\d\d:\d\d\]|\d\d:\d\d:\d\d - |\d{4}-\d\d-\d\d[ T]|(?:INFO|DEBUG|WARNING|ERROR)\b"
+                            r"|\[(?:agent|key|retry|build)\])")
+_ERROR_BODY_LINES = 60
+
+
+class ModelErrorLines:
+    """Fed a run's log line by line; true for a line that is part of an error of the model API."""
+
+    def __init__(self):
+        self.left = 0
+
+    def __call__(self, line: str) -> bool:
+        if _MODEL_ERR_RE.search(line):
+            self.left = _ERROR_BODY_LINES
+            return True
+        if self.left and _LOG_RECORD_RE.match(line):
+            self.left = 0
+        if not self.left:
+            return False
+        self.left -= 1
+        return True
+
+
+def model_error_text(log_text: str) -> str:
+    """The lines of a run's log that are part of a model API error."""
+    seen = ModelErrorLines()
+    return "\n".join(line for line in (log_text or "").splitlines() if seen(line))
+
+
 def classify_key_problem(text: str, now: float | None = None, via_custom_base: bool = False) -> dict | None:
     """Reads a chunk of a run's output for a key problem. A heuristic on the provider's error wording, not a probe:
     - dead: the provider says the key or its account is invalid or suspended (stays out until a person clears it)
@@ -495,7 +530,7 @@ def classify_incomplete(log_text: str) -> tuple[str, str]:
     if nomodule:
         return "agent", (f"The agent image has no code for {nomodule.group(1).split('.')[1]} ({nomodule.group(1)} is missing). "
                          "In the ReliOps folder run: bash scripts/sync_agent.sh, then tick 'Force-build the agent image' for the next run")
-    if _NETWORK_RE.search(text) and not _CLEANUP_RE.search(text) and not classify_key_problem(text):
+    if _NETWORK_RE.search(text) and not _CLEANUP_RE.search(text) and not classify_key_problem(model_error_text(text)):
         what = ("DNS lookup of a public host timed out (Helm could not download its charts)" if re.search(r"lookup\s+\S+\s+on\s+", text)
                 else "the connection to the model service dropped")
         return "network", f"The internet connection of this machine failed: {what}. The Lab waits for it to come back before the next run."
@@ -522,7 +557,7 @@ def classify_incomplete(log_text: str) -> tuple[str, str]:
         return "other", "The app failed to deploy (see the log)."
     base = _API_BASE_RE.search(text)
     via_base = bool(base) and base.group(1).lower() not in ("unset", "none")
-    key = classify_key_problem(text, via_custom_base=via_base)
+    key = classify_key_problem(model_error_text(text), via_custom_base=via_base)
     if key:
         word = "rejected" if key["status"] == "dead" else "out of quota"
         return "key", f"Model key {word} ({key['reason']})."
@@ -2245,9 +2280,10 @@ def stream_campaign(
         problem_log_path = _problem_log_path(problem, rep, repeat_n)
         try:
             with problem_log_path.open("w", encoding="utf-8") as plog:
+                from_model = ModelErrorLines()
                 for line in _stream(cmd, cwd=sregym_dir(), env=env):
                     plog.write(line)
-                    if key_var and key_problem is None:
+                    if from_model(line) and key_var and key_problem is None:
                         key_problem = classify_key_problem(line, via_custom_base=via_base)
                     yield line
         finally:
