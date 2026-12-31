@@ -25,6 +25,7 @@ from pydantic import BaseModel
 
 import audit
 import audit_plan
+import branches
 import campaign
 import claims
 import cluster
@@ -143,7 +144,9 @@ def config():
     return {
         "environments": [{"id": "sregym", "label": "SREGym (live Kubernetes faults)"}],
         "agents": runner.AGENTS,
-        "agent_switches": [{"id": n, "help": runner.AGENT_SWITCH_HELP.get(n, "")} for n in runner.AGENT_SWITCHES],
+        "agent_switches": [{"id": n, "help": runner.AGENT_SWITCH_HELP.get(n, "")} for n in runner.AGENT_SWITCHES]
+                          + [{"id": n, "help": h} for n, h in runner.branch_switches().items()],
+        "switch_agents": list(runner.SWITCH_AGENTS),
         "variant_presets": runner.VARIANT_PRESETS,
         "model_presets": runner.MODEL_PRESETS,
         "problem_sets": _with_pins(_all_problem_sets()),
@@ -342,6 +345,7 @@ def _collect_runs(limit: int) -> tuple[str, list[dict]]:
             "has_story": bool(r.get("transcript_rel") or r.get("story_shared")),
             "manifest_id": r.get("manifest_id"),
             "git_commit": r.get("git_commit"),
+            "git_branch": r.get("git_branch"),
             # The tools this run used (kind, kubectl, docker, helm), and why it has no result: the paper needs both, and the
             # "machines differ" warning reads the first. They were recorded but dropped here, so results and exports lacked them.
             "machine_versions": r.get("machine_versions") or "",
@@ -532,6 +536,26 @@ def cluster_repair(body: RepairIn):
     titles = {"restart_nodes": "Restart the kind nodes", "clear_stuck_pods": "Clear stuck system pods", "rebuild": "Rebuild the cluster"}
     action = body.action
     job = jobs.start("cluster", titles[action], lambda: cluster.repair_lines(action), {"action": action})
+    if job is None:
+        return JSONResponse({"error": "A run, queue or other job is running. Wait for it or stop it first."}, status_code=409)
+    return {"ok": True, "job_id": job.id}
+
+
+@app.get("/api/branches")
+def branches_list(fetch: bool = True):
+    """Branches of ReliOps on GitHub, and which one this machine runs."""
+    return branches.listing(fetch=fetch and not jobs.busy())
+
+
+class BranchIn(BaseModel):
+    branch: str
+
+
+@app.post("/api/branches/switch")
+def branches_switch(body: BranchIn):
+    """Starts the switch as the current job (POST, so another web page cannot trigger it). One job at a time: a run or
+    queue in progress makes this refuse, so the code never changes under a run."""
+    job = jobs.start("branch", f"switch to {body.branch[:80]}", lambda: branches.switch_stream(body.branch), {"branch": body.branch[:200]})
     if job is None:
         return JSONResponse({"error": "A run, queue or other job is running. Wait for it or stop it first."}, status_code=409)
     return {"ok": True, "job_id": job.id}
