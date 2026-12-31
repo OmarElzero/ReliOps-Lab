@@ -28,7 +28,34 @@ from pathlib import Path
 
 RELIOPS_REPO_URL = "https://github.com/OmarElzero/ReliOps"
 DEFAULT_WORKDIR = Path(os.environ.get("RELIOPS_LAB_WORKDIR", Path.home() / "reliops-lab-workdir"))
-RELIOPS_BRANCH = os.environ.get("RELIOPS_BRANCH", "main")   # ReliOps has one branch, main, since 25 Nov 2026
+RELIOPS_BRANCH = os.environ.get("RELIOPS_BRANCH", "main")   # the default; each machine can pick another one in the Lab (branches.py)
+
+
+def _branch_file() -> Path:
+    return DEFAULT_WORKDIR / "reliops-branch.txt"
+
+
+def reliops_branch() -> str:
+    """The branch this machine runs: the one picked in the Lab, else RELIOPS_BRANCH, else main."""
+    try:
+        return _branch_file().read_text(encoding="utf-8").strip() or RELIOPS_BRANCH
+    except OSError:
+        return RELIOPS_BRANCH
+
+
+def set_reliops_branch(name: str) -> None:
+    DEFAULT_WORKDIR.mkdir(parents=True, exist_ok=True)
+    _branch_file().write_text(name + "\n", encoding="utf-8")
+
+
+def branch_switches() -> dict[str, str]:
+    import branches      # local import: branches imports this module
+    return branches.switches()
+
+
+def all_switches() -> tuple[str, ...]:
+    """The built-in switches, then the ones only the checked-out branch has."""
+    return AGENT_SWITCHES + tuple(branch_switches())
 
 # The opt-in switches of agent/react_v2 (agent/react_v2/features.py). Each is passed to the agent as REACT_V1_<NAME>=on;
 # every switch not chosen for a step is passed as "off", so a stray line in a .env cannot turn one on.
@@ -165,10 +192,11 @@ OUR_AGENTS = ("reliops_v1", "reliops_v2", "reliops_v3", "reliops_v5", "reliops_v
 def clean_switches(raw) -> list[str]:
     """A list of switch names, validated against AGENT_SWITCHES and de-duplicated in the canonical order."""
     names = [str(x).strip().upper() for x in (raw or []) if str(x).strip()]
-    unknown = [n for n in names if n not in AGENT_SWITCHES]
+    known = all_switches()
+    unknown = [n for n in names if n not in known]
     if unknown:
-        raise ValueError(f"unknown agent switch {unknown[0]!r}; known: {', '.join(AGENT_SWITCHES)}")
-    return [n for n in AGENT_SWITCHES if n in names]
+        raise ValueError(f"unknown agent switch {unknown[0]!r} on branch {reliops_branch()}; known: {', '.join(known)}")
+    return [n for n in known if n in names]
 
 
 # Ready-made agent variants for the queue's "Add steps for many agents" list (docs/plan/12-agent-ladder.md in the ReliOps repo,
@@ -270,6 +298,11 @@ AGENTS = [
     {
         "id": "reliops_v2", "label": "ReliOps v2 (ours, typed, switches)", "action_space": "typed",
         "desc": "Same as above with the typed action menu only (tick CATALOGUE_V2 for the richer typed menu).",
+    },
+    {
+        "id": "reliops_v13", "label": "ReliOps package (reliops_v13, typed + guarded shell, switches)", "action_space": "typed+shell",
+        "desc": "The reliops_agent package of the branch this machine runs (pick it under Setup). New variants on a branch are "
+                "extra switches here: add a queue step with this agent and tick them.",
     },
     {
         "id": "stratus", "label": "STRATUS (multi-agent reference)", "action_space": None,
@@ -942,15 +975,16 @@ def ensure_clone(ok: list | None = None) -> Iterator[str]:
 
     If `ok` is given, True is appended when the clone is present and current, False when Setup should stop."""
     DEFAULT_WORKDIR.mkdir(parents=True, exist_ok=True)
+    branch = reliops_branch()
 
     if (reliops_dir() / ".git").exists():
-        yield "ReliOps clone already present — fetching the latest and switching to the working branch.\n"
+        yield f"ReliOps clone already present — fetching the latest and switching to the branch {branch}.\n"
         out: list[str] = []
         res: list[int] = []
-        yield from _stream(["git", "fetch", "origin", RELIOPS_BRANCH], cwd=reliops_dir(), result=res, capture=out)
-        yield from _stream(["git", "checkout", RELIOPS_BRANCH], cwd=reliops_dir())
+        yield from _stream(["git", "fetch", "origin", branch], cwd=reliops_dir(), result=res, capture=out)
+        yield from _stream(["git", "checkout", branch], cwd=reliops_dir())
         pull_res: list[int] = []
-        yield from _stream(["git", "pull", "--ff-only", "origin", RELIOPS_BRANCH], cwd=reliops_dir(), result=pull_res, capture=out)
+        yield from _stream(["git", "pull", "--ff-only", "origin", branch], cwd=reliops_dir(), result=pull_res, capture=out)
         if (res and res[0] != 0) or (pull_res and pull_res[0] != 0):
             joined = "".join(out)
             head = (_git_commit_safe() or "")[:8] or "unknown"
@@ -988,7 +1022,7 @@ def ensure_clone(ok: list | None = None) -> Iterator[str]:
         if ok is not None:
             ok.append(False)
         return
-    yield from _stream(["git", "checkout", RELIOPS_BRANCH], cwd=reliops_dir())
+    yield from _stream(["git", "checkout", branch], cwd=reliops_dir())
     if ok is not None:
         ok.append(True)
 
@@ -1121,6 +1155,7 @@ _RUN_LOG_HEADER_FALLBACK = [
 LAB_EXTRA_COLUMNS = [
     "judge_model_id", "run_by", "run_class", "config_label", "agent_switches", "experiment", "incomplete_reason",
     "diagnosis_text", "judge_reasoning", "judge_checklist", "transcript_rel", "manifest_id", "machine_versions", "duration_s",
+    "git_branch",
 ]
 
 
@@ -1304,7 +1339,7 @@ def append_csv_run(record: dict) -> Path:
         "duration_s": record.get("duration_s", ""),
         "transcript_rel": record.get("transcript_rel"),
     })
-    for col in ("diagnosis_d1", "diagnosis_d2", "diagnosis_d3", "diagnosis_composite", "git_commit",
+    for col in ("diagnosis_d1", "diagnosis_d2", "diagnosis_d3", "diagnosis_composite", "git_commit", "git_branch",
                 "prompt_tokens", "completion_tokens", "total_tokens", "num_llm_calls", "num_tool_calls"):
         if record.get(col) is not None:
             row_data[col] = record[col]
@@ -1496,6 +1531,9 @@ def agent_switch_problem(agent: str, switches: list[str]) -> str | None:
     (clients/reliops_v2/features.py in the SREGym clone)."""
     if not switches or agent not in SWITCH_AGENTS:
         return None
+    new_here = [n for n in switches if n in branch_switches()]
+    if new_here and agent != "reliops_v13":
+        return f"{', '.join(new_here)} exists only in reliops_v13 (the package reliops_agent) on this branch; {agent} would ignore it."
     def missing(path: Path) -> list[str] | None:
         try:
             text = path.read_text(encoding="utf-8")
@@ -1510,6 +1548,14 @@ def agent_switch_problem(agent: str, switches: list[str]) -> str | None:
         return (f"The agent code in this machine's ReliOps clone (commit {commit}) does not know {', '.join(gone)}, so the agent would "
                 "ignore it and still record it. Press Run setup (it pulls the latest ReliOps), then run bash scripts/sync_agent.sh "
                 "and tick 'Force-build the agent image' for the next run.")
+    try:
+        allowed = (sregym_dir() / "sregym" / "service" / "container_runner.py").read_text(encoding="utf-8")
+    except OSError:
+        allowed = None
+    blocked = [n for n in switches if n in branch_switches() and (allowed is None or f'"REACT_V1_{n}"' not in allowed)]
+    if blocked:
+        return (f"SREGym does not pass {', '.join(blocked)} into the agent container, so the run would record it and not apply it. "
+                "The branch must list it in scripts/apply_sregym_patches.py; then pick the branch again in the Lab.")
     gone = missing(sregym_dir() / "clients" / agent / "features.py")
     if gone:
         return (f"The agent copy in the SREGym clone does not know {', '.join(gone)}. In the ReliOps folder run: bash scripts/sync_agent.sh, "
@@ -1892,6 +1938,14 @@ def _git_commit_safe() -> str | None:
         return None
 
 
+def git_branch_safe() -> str | None:
+    try:
+        out = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=reliops_dir(), capture_output=True, text=True, timeout=20)
+        return out.stdout.strip() if out.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def transcript_stats(transcript_rel: str | None) -> dict:
     """Token and step counts from a reliops_v1 transcript (the template's own column names). Empty dict
     for agents that write no transcript; those runs simply have no cost numbers."""
@@ -2132,7 +2186,7 @@ def stream_campaign(
         yield f"Agent switches only exist in {', '.join(SWITCH_AGENTS)}; {agent} would ignore {', '.join(switches)}. Nothing was run.\n"
         return
     if agent in SWITCH_AGENTS:
-        for name in AGENT_SWITCHES:
+        for name in all_switches():
             base_env[f"REACT_V1_{name}"] = "on" if name in switches else "off"
         base_env["REACT_V1_VARIANT"] = (config_label or "").strip()
     switches_text = "+".join(switches)
@@ -2169,6 +2223,8 @@ def stream_campaign(
     runs = list(cells) if cells else [(problem, rep) for problem in problems for rep in range(1, repeat_n + 1)]
     total_runs = len(runs)
     commit = _git_commit_safe()
+    branch = git_branch_safe()
+    yield f"[code] branch {branch or '?'} at commit {(commit or '?')[:8]}\n"
     versions = machine_versions()
     if versions:
         yield f"[machine] {versions}\n"
@@ -2328,6 +2384,7 @@ def stream_campaign(
             "transcript_rel": transcript_rel,
             "manifest_id": manifest_id,
             "git_commit": commit,
+            "git_branch": branch,
             "machine_versions": versions,
             "duration_s": round(time.time() - started_at, 1),   # the whole run, start of the problem to the recorded result
             "key_slot": key_slot,

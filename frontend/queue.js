@@ -1146,7 +1146,7 @@
       name: typedName || `${a.label} · ${setLabel}`, auto_name: !typedName,
       agent_id: a.id, agent_label: a.label, action_space: a.action_space || null,
       config_label: $("sd-label").value.trim(),
-      agent_switches: a.id === "reliops_v2" ? pickedSwitches() : [],
+      agent_switches: takesSwitches(a) ? pickedSwitches() : [],
       force_build: $("sd-build").checked,
       enabled: editing != null ? Q.steps[editing].enabled !== false : true,
     };
@@ -1195,7 +1195,8 @@
   });
   $("sd-var-none").addEventListener("click", () => { D.variants.clear(); renderVariants(); });
 
-  // ReliOps v2 switches: one checkbox each, shown only when the chosen agent is reliops_v2
+  // Agent switches: one checkbox each, shown only when the chosen agent reads them (the built-in ones and the branch's new ones)
+  const takesSwitches = (a) => !!a && (CONFIG.switch_agents || []).includes(a.id);
   function renderSwitches(on) {
     const box = $("sd-switches");
     box.innerHTML = "";
@@ -1210,7 +1211,7 @@
   const pickedSwitches = () => Array.from($("sd-switches").querySelectorAll("input:checked")).map((i) => i.value);
   function syncSwitchBox() {
     const a = agentOf();
-    $("sd-switches-box").hidden = !(a && a.id === "reliops_v2");
+    $("sd-switches-box").hidden = !takesSwitches(a);
   }
   $("sd-manifest").addEventListener("change", lockFromManifest);
   document.querySelectorAll('input[name="sd-class"]').forEach((r) => r.addEventListener("change", () => { dlg.dataset.manifest = ""; lockFromManifest(); }));

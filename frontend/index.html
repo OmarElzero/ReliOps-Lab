@@ -24,6 +24,7 @@
     <div class="top-tools">
       <button id="job-pill" class="pill live" type="button" hidden title="Open the Queue tab"><span class="dot"></span><span id="job-pill-text">running</span></button>
       <button id="job-stop" class="secondary small" type="button" hidden title="Finish the run in progress, record it, then pause. Continue picks up from there.">Pause after current</button>
+      <button id="branch-pill" class="pill" type="button" title="The ReliOps branch this machine runs">branch: …</button>
       <div id="fb-status" class="pill">Firebase: checking…</div>
       <div class="header-name">
         <input id="run-by" aria-label="Your name" placeholder="your name" autocomplete="off">
@@ -191,6 +192,19 @@
     </div>
     <div id="doctor-details" class="doctor-grid" hidden></div>
     <ul id="doctor-notes" class="notes-list"></ul>
+  </section>
+
+  <section class="card" id="branch-card">
+    <h2>Code branch</h2>
+    <p class="hint">Which branch of ReliOps this machine runs. Push your branch to GitHub, refresh, pick it and press
+      "Use this branch": the Lab rebuilds the agent from it and offers its new switches in the queue step dialog
+      (agent reliops_v13). Each machine has its own choice; go back to main for team measurements.</p>
+    <div class="row">
+      <select id="branch-select" aria-label="Branch"></select>
+      <button id="branch-refresh" class="secondary" type="button">Refresh list</button>
+      <button id="branch-use" class="primary" type="button">Use this branch</button>
+    </div>
+    <p class="hint" id="branch-status"></p>
   </section>
 
   <section class="card">
@@ -717,7 +731,7 @@
         <div id="sd-variants"></div>
       </fieldset>
       <fieldset id="sd-switches-box" class="switch-box" hidden>
-        <legend>Agent switches <span class="tag">(ReliOps v2 only; none ticked = behaves like v1)</span></legend>
+        <legend>Agent switches <span class="tag">(our switch agents only; switches from your branch manifest are at the bottom, for reliops_v13)</span></legend>
         <div id="sd-switches"></div>
       </fieldset>
 

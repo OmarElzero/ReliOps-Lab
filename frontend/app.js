@@ -403,6 +403,69 @@ document.getElementById("run-demo").addEventListener("click", () => {
   streamFrom("/api/demo");
 });
 
+// ---- Code branch: which branch of ReliOps this machine runs (backend/branches.py) ----------------------
+let PICKED_BRANCH = null;   // what the person chose in the list; a refresh still in flight must not undo it
+
+async function loadBranches(fetchRemote) {
+  const select = document.getElementById("branch-select");
+  const status = document.getElementById("branch-status");
+  const pill = document.getElementById("branch-pill");
+  if (fetchRemote) status.textContent = "asking GitHub for the branches…";
+  let data;
+  try {
+    data = await (await fetch("/api/branches?fetch=" + (fetchRemote ? "true" : "false"))).json();
+  } catch (e) {
+    status.textContent = "could not read the branch list";
+    return;
+  }
+  select.innerHTML = "";
+  data.branches.forEach((b) => {
+    const opt = document.createElement("option");
+    opt.value = b.name;
+    const distance = b.name === "main" ? "" : ` · ${b.ahead_of_main} ahead, ${b.behind_main} behind main`;
+    opt.textContent = `${b.name} · ${b.date} · ${b.author}${distance}`;
+    select.appendChild(opt);
+  });
+  const stillThere = data.branches.some((b) => b.name === PICKED_BRANCH);
+  select.value = stillThere ? PICKED_BRANCH : data.checked_out || data.chosen;
+  pill.textContent = "branch: " + (data.checked_out || data.chosen);
+  status.textContent = data.error
+    || (data.checked_out ? `this machine runs ${data.checked_out} at ${data.commit}` : "");
+}
+
+async function useBranch() {
+  const branch = document.getElementById("branch-select").value;
+  if (!branch) return;
+  const button = document.getElementById("branch-use");
+  button.disabled = true;
+  try {
+    const res = await fetch("/api/branches/switch", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ branch }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || "could not switch");
+      return;
+    }
+    appendLog(`\n[switching this machine to ${branch}]\n`);
+    await streamFrom("/api/job/stream?offset=0");
+    CONFIG.agent_switches = (await (await fetch("/api/config")).json()).agent_switches;
+    PICKED_BRANCH = null;
+    await loadBranches(false);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+document.getElementById("branch-select").addEventListener("change", (e) => { PICKED_BRANCH = e.target.value; });
+document.getElementById("branch-refresh").addEventListener("click", () => loadBranches(true));
+document.getElementById("branch-use").addEventListener("click", useBranch);
+document.getElementById("branch-pill").addEventListener("click", () => {
+  showTab("run");
+  loadBranches(true);
+});
+loadBranches(false);
+
 // Set by the Stop button, read by the run-test loop below. A plain module-level flag is enough:
 // this GUI only ever drives one run at a time from one browser tab.
 let stopRequested = false;
